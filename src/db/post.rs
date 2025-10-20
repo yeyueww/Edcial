@@ -10,13 +10,17 @@ pub struct Model {
     pub id: i32,
     pub user_id: i32,
     pub post_at: DateTimeWithTimeZone,
-    pub heart: i32,
+    pub heart: i64,
     pub tags: Vec<String>,
     pub text: String,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {
+    #[sea_orm(has_many = "super::comment::Entity")]
+    Comment,
+    #[sea_orm(has_many = "super::repost::Entity")]
+    Repost,
     #[sea_orm(
         belongs_to = "super::user::Entity",
         from = "Column::UserId",
@@ -25,6 +29,18 @@ pub enum Relation {
         on_delete = "Cascade"
     )]
     User,
+}
+
+impl Related<super::comment::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::Comment.def()
+    }
+}
+
+impl Related<super::repost::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::Repost.def()
+    }
 }
 
 impl Related<super::user::Entity> for Entity {

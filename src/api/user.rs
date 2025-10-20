@@ -1,25 +1,17 @@
 use actix_web::{post, web, HttpResponse, Responder};
 use log::{error, info};
-use sha2::{Digest, Sha256};
 use sea_orm::{ActiveModelTrait, EntityTrait, Set, QueryFilter};
 use sea_orm::prelude::*;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
-use crate::{AppState};
+use crate::{
+    AppState,
+    api::request_struct::CreateUserRequest,
+};
 use crate::db::{user};
 
-#[derive(Deserialize,Serialize,ToSchema)]
-pub struct CreateUserRequest {
-    #[schema(example = "user123")]
-    pub username: String,
-    #[schema(example = "user123@test.com")]
-    pub email: String,
-    #[schema(example = "strongPassword")]
-    pub password: String,
-}
 
 #[utoipa::path(
+    tag = "Users",
     responses(
         (status = 200, description = "User created"),
         (status = 500, description = "Internal Server Error")
@@ -45,14 +37,11 @@ pub async fn create_user(
         }
     }
 
-    let mut sha256_hasher = Sha256::new();
-   sha256_hasher.update(&request.password.as_bytes());
-    let password_hash = hex::encode(sha256_hasher.finalize());
-
     let new_user = user::ActiveModel {
+        pid: Set(format!("did:edcial_main:{}",Uuid::now_v7().to_string())),
         name: Set(request.username.clone()),
         email: Set(request.email.clone()),
-        password_hash: Set(password_hash),
+        password: Set(request.password.clone()),
         created_at: Set(DateTimeWithTimeZone::from(chrono::Utc::now())),
         ..Default::default()
     };
@@ -60,7 +49,7 @@ pub async fn create_user(
     match new_user.insert(&app_state.db_conn).await {
         Ok(s) => {
             info!("{:?}",s);
-            HttpResponse::Ok().body("User created")
+            HttpResponse::Ok().body(format!("User created: {:?}", s))
         },
         Err(e) => {
             error!("{}", e);
@@ -69,6 +58,6 @@ pub async fn create_user(
     }
 }
 
-pub async fn get_user_info() {
-
+pub async fn get_user_info() -> impl Responder{
+    HttpResponse::Ok().body("User info")
 }

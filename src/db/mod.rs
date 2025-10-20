@@ -2,5 +2,7 @@
 
 pub mod prelude;
 
+pub mod comment;
 pub mod post;
+pub mod repost;
 pub mod user;

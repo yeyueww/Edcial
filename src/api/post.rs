@@ -1,34 +1,61 @@
-use actix_web::{get, post, HttpResponse, Responder, web};
-use sea_orm::prelude::*;
-use sea_orm::{Order, QueryOrder, QuerySelect, Set};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
+use actix_web::{get, post, web, HttpResponse, Responder};
+use sea_orm::{Order, QueryOrder, QuerySelect, Set, prelude::*};
+use crate::api::request_struct::{CreatePost, GetPosts};
 use crate::AppState;
-use crate::db::prelude::*;
-use crate::db::post;
-
-#[derive(Deserialize,Serialize,ToSchema)]
-struct CreatePostRequest {
-    pub user_id: i32,
-    pub text: String,
-    pub tags: Vec<String>,
-}
+use crate::db::{post ,prelude::*};
 
 #[utoipa::path(
+    tag = "Posts",
+    params(GetPosts),
     responses(
         (status = 200, description = "Ok")
     )
 )]
-#[get("/get_posts/{offset}")]
+#[get("/get_posts")]
 pub async fn get_posts(
-    offset: web::Path<u32>,
+    query: web::Query<GetPosts>,
     app_state: web::Data<AppState>
 ) -> impl Responder {
     let posts = Post::find()
         .order_by(post::Column::PostAt, Order::Desc)
-        .limit(10)
-        .offset(offset.into_inner() as u64)
+        .filter(if let Some(time_before) = query.time_before {
+            post::Column::PostAt.lt(DateTimeWithTimeZone::from(time_before))
+        } else {
+            post::Column::PostAt.lt(DateTimeWithTimeZone::from(chrono::Utc::now()))
+        })
+        .limit(if let Some(limit) = query.limit {
+            limit as u64
+        } else {
+            30
+        })
+        .all(&app_state.db_conn)
+        .await;
+
+    match posts {
+        Ok(posts) => {
+            HttpResponse::Ok().json(posts)
+        }
+        Err(err) => {
+            eprintln!("Failed to fetch posts: {}", err);
+            HttpResponse::InternalServerError().body("Failed to fetch posts")
+        }
+    }
+}
+
+/*#[utoipa::path(
+    tag = "Posts",
+    responses(
+        (status = 200, description = "Ok")
+    )
+)]
+#[get("/get_popular_posts")]
+pub async fn get_popular_posts(
+    app_state: web::Data<AppState>,
+    query: web::Query<GetPosts>,
+) -> impl Responder {
+    let posts = Post::find()
+        .order_by(post::Column::Heart, Order::Desc)
+        .limit(30)
         .all(&app_state.db_conn)
         .await;
     match posts {
@@ -36,12 +63,13 @@ pub async fn get_posts(
             HttpResponse::Ok().json(posts)
         }
         Err(_) => {
-            HttpResponse::InternalServerError().body("Failed to fetch posts")
+            HttpResponse::InternalServerError().body("Failed to fetch popular posts")
         }
     }
-}
+}*/
 
 #[utoipa::path(
+    tag = "Posts",
     responses(
         (status = 200, description = "Inserted a new post"),
         (status = 400, description = "Invalid user_id"),
@@ -50,7 +78,7 @@ pub async fn get_posts(
 )]
 #[post("/post")]
 pub async fn create_post(
-    post: web::Json<CreatePostRequest>,
+    post: web::Json<CreatePost>,
     app_state: web::Data<AppState>
 ) -> impl Responder {
     match User::find_by_id(post.user_id)
@@ -68,7 +96,7 @@ pub async fn create_post(
     let new_post = post::ActiveModel {
         user_id: Set(post.user_id),
         text: Set(post.text.clone()),
-        tags: Set(post.tags.clone()),
+        tags: Set(if let Some(tags) = post.tags.clone() {tags} else { Vec::new() }),
         post_at: Set(DateTimeWithTimeZone::from(chrono::Utc::now())),
         ..Default::default()
     };
