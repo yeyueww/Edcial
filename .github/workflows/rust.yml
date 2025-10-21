@@ -24,6 +24,8 @@ jobs:
         name: "main_build"
         tag_name: "test_main"
         files: "target/release/edcial"
+      env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     # - name: Run tests
     #   run: cargo test --verbose
     
