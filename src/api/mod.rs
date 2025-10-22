@@ -6,3 +6,4 @@ mod response_struct;
 
 pub use post::*;
 pub use user::*;
+pub use user_action::*;

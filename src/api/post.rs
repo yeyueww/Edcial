@@ -102,7 +102,8 @@ pub async fn create_post(
     responses(
         (status = 200, description = "Ok", body = Vec<PostResponse>),
         (status = 500, description = "Failed to fetch popular posts")
-    )
+    ),
+    description = "Get popular posts from cache."
 )]
 #[get("/get_popular_posts")]
 pub async fn get_popular_posts(
@@ -129,7 +130,8 @@ pub async fn get_popular_posts(
         (status = 400, description = "No post_ids or comment_ids provided or both provided"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
-    )
+    ),
+    description = "If user has login, get if it liked for the given post_ids or comment_ids."
 )]
 #[get("/get_like_for_person")]
 pub async fn get_like_for_person(

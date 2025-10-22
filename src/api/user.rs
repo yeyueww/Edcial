@@ -94,6 +94,7 @@ pub async fn login(
             HttpResponse::Unauthorized().finish()
         }
         Err(e) => {
+            error!("{}", e);
             HttpResponse::InternalServerError().finish()
         }
     }

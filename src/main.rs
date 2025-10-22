@@ -2,6 +2,7 @@ use sea_orm::{ColumnTrait, QuerySelect};
 mod api;
 
 mod db;
+mod middleware;
 
 use actix_web::{web, App, HttpServer};
 use migration::{Migrator, MigratorTrait};
@@ -9,6 +10,7 @@ use moka::future::Cache;
 use sea_orm::{ConnectOptions, Database, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
 use std::env;
 use std::time::Duration;
+use actix_cors::Cors;
 use log::{error, info};
 use sea_orm::prelude::DateTimeWithTimeZone;
 use utoipa::openapi::Contact;
@@ -16,8 +18,8 @@ use utoipa_actix_web::AppExt;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::api::*;
-use crate::db::{heart, post, user};
-use crate::db::prelude::{Heart, Post, User};
+use crate::db::{post, user};
+use crate::db::prelude::{Post, User};
 
 #[derive(Debug, Clone)]
 struct AppState {
@@ -44,9 +46,9 @@ async fn main() -> std::io::Result<()> {
         .sqlx_logging_level(log::LevelFilter::Info);
 
     let conn = Database::connect(connect_option).await.unwrap();
+    Migrator::up(&conn, None).await.unwrap();
     let cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>> = Cache::new(1_000);
 
-    Migrator::up(&conn, None).await.unwrap();
 
     info!("伺服器啟動於 http://{}", server_url);
     info!("API 文件： http://{}/api/swagger-ui/", server_url);
@@ -74,11 +76,19 @@ async fn main() -> std::io::Result<()> {
     });
 
     HttpServer::new(move || {
+        let cors = Cors::default()
+            .allow_any_origin()
+            .allow_any_method()
+            .allow_any_header()
+            .allow_private_network_access()
+            .max_age(3600);
         App::new()
             .app_data(web::Data::new( AppState {
                 db_conn: conn.clone(),
                 cache: cache.clone(),
             }))
+            .wrap(middleware::session_refresh::SessionRefresh)
+            .wrap(cors)
             .into_utoipa_app()
             .service(utoipa_actix_web::scope("/api/v1").configure(config))
             .openapi_service(|mut api| {
@@ -95,6 +105,7 @@ async fn main() -> std::io::Result<()> {
                 api.tags = Some(vec![
                     utoipa::openapi::Tag::new("Post"),
                     utoipa::openapi::Tag::new("User"),
+                    utoipa::openapi::Tag::new("User Action"),
                 ]);
                 SwaggerUi::new("/api/swagger-ui/{_:.*}").url("/api/openapi.json", api)
             })
@@ -113,5 +124,6 @@ fn config(cfg: &mut utoipa_actix_web::service_config::ServiceConfig) {
         .service(login)
         .service(get_like_for_person)
         .service(get_popular_posts)
+        .service(heart_post)
     ;
 }
