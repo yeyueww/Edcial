@@ -9,7 +9,7 @@ pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i32,
     pub post_id: i64,
-    pub user_id: i64,
+    pub user_pid: String,
     pub repost_at: DateTimeWithTimeZone,
 }
 
@@ -25,8 +25,8 @@ pub enum Relation {
     Post,
     #[sea_orm(
         belongs_to = "super::user::Entity",
-        from = "Column::UserId",
-        to = "super::user::Column::Id",
+        from = "Column::UserPid",
+        to = "super::user::Column::Pid",
         on_update = "NoAction",
         on_delete = "Cascade"
     )]

@@ -16,13 +16,13 @@ use utoipa_actix_web::AppExt;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::api::*;
-use crate::db::post;
-use crate::db::prelude::Post;
+use crate::db::{heart, post, user};
+use crate::db::prelude::{Heart, Post, User};
 
 #[derive(Debug, Clone)]
 struct AppState {
     db_conn: DatabaseConnection,
-    cache: Cache<u64, Vec<post::Model>>,
+    cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>>,
 }
 
 #[tokio::main]
@@ -44,7 +44,7 @@ async fn main() -> std::io::Result<()> {
         .sqlx_logging_level(log::LevelFilter::Info);
 
     let conn = Database::connect(connect_option).await.unwrap();
-    let cache: Cache<u64, Vec<post::Model>> = Cache::new(1_000);
+    let cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>> = Cache::new(1_000);
 
     Migrator::up(&conn, None).await.unwrap();
 
@@ -54,8 +54,8 @@ async fn main() -> std::io::Result<()> {
     let value = (conn.clone(), cache.clone());
     tokio::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_secs(60)).await;
             let popular_posts = Post::find()
+                .find_also_related(User)
                 .filter(post::Column::PostAt.gt(DateTimeWithTimeZone::from(chrono::Utc::now() - chrono::Duration::days(7))))
                 .order_by(post::Column::Heart, sea_orm::Order::Desc)
                 .limit(100)
@@ -69,6 +69,7 @@ async fn main() -> std::io::Result<()> {
                     error!("Failed to fetch popular posts for cache update: {}", e);
                 }
             }
+            tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
 
@@ -88,12 +89,12 @@ async fn main() -> std::io::Result<()> {
                 api.info.contact = Some(
                     Contact::builder()
                         .name(Some("Yeyue"))
-                        .email(Some("edcial_support@yeyue.org"))
+                        .email(Some("support@edcial.org"))
                         .build(),
                 );
                 api.tags = Some(vec![
-                    utoipa::openapi::Tag::new("Posts"),
-                    utoipa::openapi::Tag::new("Users"),
+                    utoipa::openapi::Tag::new("Post"),
+                    utoipa::openapi::Tag::new("User"),
                 ]);
                 SwaggerUi::new("/api/swagger-ui/{_:.*}").url("/api/openapi.json", api)
             })
@@ -108,5 +109,9 @@ fn config(cfg: &mut utoipa_actix_web::service_config::ServiceConfig) {
     cfg
         .service(get_posts)
         .service(create_post)
-        .service(create_user);
+        .service(create_user)
+        .service(login)
+        .service(get_like_for_person)
+        .service(get_popular_posts)
+    ;
 }

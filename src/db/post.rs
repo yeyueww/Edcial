@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i32,
-    pub user_id: i32,
+    pub user_pid: String,
     pub post_at: DateTimeWithTimeZone,
     pub heart: i64,
     pub tags: Vec<String>,
@@ -23,8 +23,8 @@ pub enum Relation {
     Repost,
     #[sea_orm(
         belongs_to = "super::user::Entity",
-        from = "Column::UserId",
-        to = "super::user::Column::Id",
+        from = "Column::UserPid",
+        to = "super::user::Column::Pid",
         on_update = "NoAction",
         on_delete = "Cascade"
     )]

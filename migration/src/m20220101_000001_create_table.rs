@@ -12,7 +12,7 @@ impl MigrationTrait for Migration {
                     .table(Post::Table)
                     .if_not_exists()
                     .col(pk_auto(Post::Id))
-                    .col(unsigned(Post::UserId).not_null())
+                    .col(string(Post::UserPid).not_null())
                     .col(timestamp_with_time_zone(Post::PostAt))
                     .col(big_unsigned(Post::Heart).not_null().default(0))
                     .col(array(Post::Tags, ColumnType::Text))
@@ -27,7 +27,7 @@ impl MigrationTrait for Migration {
                     .table(User::Table)
                     .if_not_exists()
                     .col(pk_auto(User::Id))
-                    .col(string(User::PID).not_null().unique_key())
+                    .col(string(User::Pid).not_null().unique_key())
                     .col(string(User::Name).not_null())
                     .col(string(User::Email).not_null().unique_key())
                     .col(string(User::Password).not_null())
@@ -43,7 +43,7 @@ impl MigrationTrait for Migration {
                     .if_not_exists()
                     .col(pk_auto(Comment::CommentId))
                     .col(big_unsigned(Comment::PostId).not_null())
-                    .col(big_unsigned(Comment::UserId).not_null())
+                    .col(string(Comment::UserPid).not_null())
                     .col(timestamp_with_time_zone(Comment::CommentAt).not_null())
                     .col(string(Comment::Text).not_null())
                     .col(big_unsigned(Comment::Heart).not_null().default(0))
@@ -58,8 +58,21 @@ impl MigrationTrait for Migration {
                     .if_not_exists()
                     .col(pk_auto(Repost::Id))
                     .col(big_unsigned(Repost::PostId).not_null())
-                    .col(big_unsigned(Repost::UserId).not_null())
+                    .col(string(Repost::UserPid).not_null())
                     .col(timestamp_with_time_zone(Repost::RepostAt).not_null())
+                    .to_owned()
+            )
+            .await?;
+        
+        manager
+            .create_table(
+                Table::create()
+                    .table(Heart::Table)
+                    .if_not_exists()
+                    .col(pk_auto(Heart::Id))
+                    .col(string(Heart::UserPid).not_null())
+                    .col(big_unsigned(Heart::PostId))
+                    .col(big_unsigned(Heart::CommentId))
                     .to_owned()
             )
             .await?;
@@ -67,11 +80,11 @@ impl MigrationTrait for Migration {
         manager
             .create_foreign_key(
                 ForeignKey::create()
-                    .name("fk-post-user_id")
+                    .name("fk-post-user_pid")
                     .to_tbl(User::Table)
-                    .to_col(User::Id)
+                    .to_col(User::Pid)
                     .from_tbl(Post::Table)
-                    .from_col(Post::UserId)
+                    .from_col(Post::UserPid)
                     .on_delete(ForeignKeyAction::Cascade)
                     .to_owned(),
             )
@@ -93,11 +106,11 @@ impl MigrationTrait for Migration {
         manager
             .create_foreign_key(
                 ForeignKey::create()
-                    .name("fk-comment-user_id")
+                    .name("fk-comment-user_pid")
                     .to_tbl(User::Table)
-                    .to_col(User::Id)
+                    .to_col(User::Pid)
                     .from_tbl(Comment::Table)
-                    .from_col(Comment::UserId)
+                    .from_col(Comment::UserPid)
                     .on_delete(ForeignKeyAction::Cascade)
                     .to_owned(),
             )
@@ -119,11 +132,24 @@ impl MigrationTrait for Migration {
         manager
             .create_foreign_key(
                 ForeignKey::create()
-                    .name("fk-repost-user_id")
+                    .name("fk-repost-user_pid")
                     .to_tbl(User::Table)
-                    .to_col(User::Id)
+                    .to_col(User::Pid)
                     .from_tbl(Repost::Table)
-                    .from_col(Repost::UserId)
+                    .from_col(Repost::UserPid)
+                    .on_delete(ForeignKeyAction::Cascade)
+                    .to_owned(),
+            )
+            .await?;
+        
+        manager
+            .create_foreign_key(
+                ForeignKey::create()
+                    .name("fk-heart-user_pid")
+                    .to_tbl(User::Table)
+                    .to_col(User::Pid)
+                    .from_tbl(Heart::Table)
+                    .from_col(Heart::UserPid)
                     .on_delete(ForeignKeyAction::Cascade)
                     .to_owned(),
             )
@@ -133,8 +159,8 @@ impl MigrationTrait for Migration {
             .create_index(
                 Index::create()
                     .table(Post::Table)
-                    .name("idx-post-user-id")
-                    .col(Post::UserId)
+                    .name("idx-post-user-pid")
+                    .col(Post::UserPid)
                     .to_owned(),
             )
             .await?;
@@ -149,6 +175,7 @@ impl MigrationTrait for Migration {
                     .table(User::Table)
                     .table(Comment::Table)
                     .table(Repost::Table)
+                    .table(Heart::Table)
                     .to_owned())
             .await
     }
@@ -159,7 +186,7 @@ enum Post {
     Table,
     Id,
     PostAt,
-    UserId,
+    UserPid,
     Text,
     Heart,
     Tags,
@@ -169,7 +196,7 @@ enum Post {
 enum User {
     Table,
     Id,
-    PID,
+    Pid,
     Password,
     Name,
     Email,
@@ -181,7 +208,7 @@ enum Comment {
     Table,
     CommentId,
     PostId,
-    UserId,
+    UserPid,
     CommentAt,
     Text,
     Heart,
@@ -192,6 +219,15 @@ enum Repost {
     Table,
     Id,
     PostId,
-    UserId,
+    UserPid,
     RepostAt,
+}
+
+#[derive(DeriveIden)]
+enum Heart {
+    Table,
+    Id,
+    UserPid,
+    PostId,
+    CommentId,
 }
