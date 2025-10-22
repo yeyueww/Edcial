@@ -1,0 +1,28 @@
+name: Rust
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+        contents: write
+    steps:
+    - uses: actions/checkout@v4
+    - name: Build
+      run: cargo build --verbose --release
+    - name: GH Release
+      uses: softprops/action-gh-release@v2.4.1
+      with:
+        name: "main_build"
+        files: target/release/edcial
+    # - name: Run tests
+    #   run: cargo test --verbose
+    
