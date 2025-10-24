@@ -4,7 +4,7 @@ mod db;
 mod middleware;
 
 use std::{env, time::Duration};
-
+use std::env::VarError;
 use actix_cors::Cors;
 use actix_web::{App, HttpServer, web};
 use log::{error, info};
@@ -41,6 +41,11 @@ async fn main() -> std::io::Result<()> {
     let host = env::var("HOST").expect("HOST is not set in .env file");
     let port = env::var("PORT").expect("PORT is not set in .env file");
     let server_url = format!("{host}:{port}");
+
+    let cors_allow_origin = env::var("CORS_ALLOW_ORIGIN");
+    let cors_allow_methods = env::var("CORS_ALLOW_METHODS")
+        .unwrap_or_else(|_| "GET,POST,PUT,DELETE,OPTIONS".to_string());
+    let cors_allow_headers = env::var("CORS_ALLOW_HEADERS");
 
     let mut connect_option = ConnectOptions::new(db_url);
     connect_option
@@ -94,11 +99,24 @@ async fn main() -> std::io::Result<()> {
     });
 
     HttpServer::new(move || {
-        let cors = Cors::default()
-            .allow_any_origin()
-            .allow_any_method()
-            .allow_any_header()
-            .allow_private_network_access();
+        let mut cors = Cors::default()
+            .allowed_methods(cors_allow_methods.split(',').collect::<Vec<&str>>());
+        match cors_allow_origin.clone() {
+            Ok(allow_origin) => {
+                cors = cors.allowed_origin(allow_origin.as_str());
+            }
+            Err(_) => {
+                cors = cors.allow_any_origin();
+            }
+        }
+        match cors_allow_headers.clone() {
+            Ok(headers) => {
+                cors = cors.allowed_headers(headers.split(',').collect::<Vec<&str>>());
+            }
+            Err(_) => {
+                cors = cors.allow_any_header();
+            }
+        }
         App::new()
             .app_data(web::Data::new(AppState {
                 db_conn: database_conn.clone(),

@@ -116,11 +116,9 @@ pub async fn get_user_pub_info(
         .filter(user::Column::Pid.eq(user_pid.into_inner()))
         .one(&app_state.db_conn)
         .await;
-    
+
     match user {
-        Ok(Some(user)) => {
-            HttpResponse::Ok().json(UserPubInfoResponse::from(user))
-        }
+        Ok(Some(user)) => HttpResponse::Ok().json(UserPubInfoResponse::from(user)),
         Ok(None) => HttpResponse::NotFound().finish(),
         Err(e) => {
             error!("{}", e);

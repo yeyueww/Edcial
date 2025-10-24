@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
 use crate::db::user;
 
 #[derive(Deserialize, Serialize, ToSchema)]
