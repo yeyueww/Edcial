@@ -1,15 +1,15 @@
-use actix_web::{post, web, HttpResponse, Responder};
-use actix_web::cookie::{Cookie, time::Duration};
+use actix_web::cookie::Cookie;
+use actix_web::{HttpResponse, Responder, get, post, web};
 use log::{error, info};
-use sea_orm::{ActiveModelTrait, EntityTrait, Set, QueryFilter, QuerySelect};
 use sea_orm::prelude::*;
+use sea_orm::{ActiveModelTrait, EntityTrait, QueryFilter, QuerySelect, Set};
 
-use crate::{
-    AppState,
-    api::request_struct::CreateUserRequest,
-};
+use crate::account::UserAccount;
 use crate::api::request_struct::LoginRequest;
-use crate::db::{user};
+use crate::db::user;
+use crate::{
+    AppState, api::request_struct::CreateUserRequest, api::response_struct::UserPubInfoResponse,
+};
 
 #[utoipa::path(
     tag = "User",
@@ -22,7 +22,7 @@ use crate::db::{user};
 #[post("/new_user")]
 pub async fn create_user(
     request: web::Json<CreateUserRequest>,
-    app_state: web::Data<AppState>
+    app_state: web::Data<AppState>,
 ) -> impl Responder {
     match user::Entity::find()
         .filter(user::Column::Email.eq(request.email.clone()))
@@ -40,7 +40,7 @@ pub async fn create_user(
     }
 
     let new_user = user::ActiveModel {
-        pid: Set(format!("did:edcial_main:{}",Uuid::now_v7().to_string())),
+        pid: Set(format!("did:edcial_main:{}", Uuid::now_v7().to_string())),
         name: Set(request.username.clone()),
         email: Set(request.email.clone()),
         password: Set(request.password.clone()),
@@ -49,10 +49,7 @@ pub async fn create_user(
     };
 
     match new_user.insert(&app_state.db_conn).await {
-        Ok(s) => {
-            info!("{:?}",s);
-            HttpResponse::Ok().finish()
-        },
+        Ok(_) => HttpResponse::Ok().finish(),
         Err(e) => {
             error!("{}", e);
             HttpResponse::InternalServerError().finish()
@@ -78,21 +75,20 @@ pub async fn login(
         .filter(user::Column::Email.eq(query.email.clone()))
         .filter(user::Column::Password.eq(query.password.clone()))
         .one(&app_state.db_conn)
-        .await {
+        .await
+    {
         Ok(Some(user)) => {
+            let pid = user.pid.clone();
             HttpResponse::Ok()
                 .cookie(
-                    Cookie::build("Session", user.pid.to_string())
+                    Cookie::build("Session", pid)
                         .path("/")
                         .http_only(true)
-                        .max_age(Duration::days(1))
-                        .finish()
+                        .finish(),
                 )
                 .finish()
         }
-        Ok(None) => {
-            HttpResponse::Unauthorized().finish()
-        }
+        Ok(None) => HttpResponse::Unauthorized().finish(),
         Err(e) => {
             error!("{}", e);
             HttpResponse::InternalServerError().finish()
@@ -100,13 +96,64 @@ pub async fn login(
     }
 }
 
-// pub async fn update_session(
-//     req: HttpRequest,
-// ) -> impl Responder {
-//     if let Some(cookie) = req.cookie("Session") {
-//         if cookie.value() == "true" {
-//             return HttpResponse::Ok().body("Session is valid");
-//         }
-//     }
-//     HttpResponse::Unauthorized().body("Invalid session")
-// }
+#[utoipa::path(
+    tag = "User",
+    responses(
+        (status = 200, description = "User public info retrieved", body = UserPubInfoResponse),
+        (status = 404, description = "User not found"),
+        (status = 500, description = "Internal Server Error")
+    ),
+    params(
+        ("user_pid" = String, Path, description = "The PID of the user")
+    )
+)]
+#[get("/get_user_pub_info/{user_pid}")]
+pub async fn get_user_pub_info(
+    app_state: web::Data<AppState>,
+    user_pid: web::Path<String>,
+) -> impl Responder {
+    let user = user::Entity::find()
+        .filter(user::Column::Pid.eq(user_pid.into_inner()))
+        .one(&app_state.db_conn)
+        .await;
+    
+    match user {
+        Ok(Some(user)) => {
+            HttpResponse::Ok().json(UserPubInfoResponse::from(user))
+        }
+        Ok(None) => HttpResponse::NotFound().finish(),
+        Err(e) => {
+            error!("{}", e);
+            HttpResponse::InternalServerError().finish()
+        }
+    }
+}
+
+#[utoipa::path(
+    tag = "User",
+    responses(
+        (status = 200, description = "Login state retrieved"),
+        (status = 401, description = "User not logged in"),
+        (status = 500, description = "Internal Server Error")
+    ),
+    description = "Check if the user is logged in, don't need any parameters, use cookie to identify user"
+)]
+#[get("/get_login_state")]
+pub async fn get_login_state(
+    app_state: web::Data<AppState>,
+    req: actix_web::HttpRequest,
+) -> impl Responder {
+    let (user, res) = UserAccount::new(
+        &req,
+        app_state.session_cache.clone(),
+        app_state.db_conn.clone(),
+    )
+    .await;
+    if let Some(resp) = res {
+        return resp;
+    }
+    if !user.is_login() {
+        return HttpResponse::Unauthorized().finish();
+    }
+    HttpResponse::Ok().finish()
+}

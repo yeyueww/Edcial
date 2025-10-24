@@ -1,9 +1,9 @@
-use actix_web::{post, web, HttpRequest, HttpResponse, Responder};
-use sea_orm::{EntityTrait, ActiveModelTrait, ColumnTrait, QueryFilter, Set};
-use crate::api::get_pid_from_request;
 use crate::AppState;
+use crate::account::UserAccount;
 use crate::db::heart;
 use crate::db::prelude::Heart;
+use actix_web::{HttpRequest, HttpResponse, Responder, post, web};
+use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
 
 #[utoipa::path(
     tag = "User Action",
@@ -21,14 +21,22 @@ pub async fn heart_post(
     comment_id: web::Json<Option<u64>>,
     req: HttpRequest,
 ) -> impl Responder {
-    let user_pid = match get_pid_from_request(&req) {
-        None => {
-            return HttpResponse::Unauthorized().finish();
-        }
-        Some(pid) => {
-            pid
-        }
-    };
+    let (user, res) = UserAccount::new(
+        &req,
+        app_state.session_cache.clone(),
+        app_state.db_conn.clone(),
+    )
+    .await;
+
+    if let Some(resp) = res {
+        return resp;
+    }
+
+    if !user.is_login() {
+        return HttpResponse::Unauthorized().finish();
+    }
+
+    let user_pid = user.get_pid().unwrap();
 
     if (post_id.is_none() && comment_id.is_none()) || (post_id.is_some() && comment_id.is_some()) {
         return HttpResponse::BadRequest().finish();

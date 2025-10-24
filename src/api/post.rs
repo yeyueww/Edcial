@@ -1,10 +1,11 @@
-use actix_web::{get, post, web, HttpResponse, Responder, HttpRequest};
+use crate::AppState;
+use crate::account::UserAccount;
+use crate::api::request_struct::{CreatePost, GetPersonalPosts, GetPopularPosts, GetPosts};
+use crate::api::response_struct::post::{GetLikeForPersonResponse, PostResponse};
+use crate::db::{heart, post, prelude::*, user};
+use actix_web::{HttpRequest, HttpResponse, Responder, get, post, web};
 use log::error;
 use sea_orm::{Order, QueryOrder, QuerySelect, Set, prelude::*};
-use crate::api::request_struct::{CreatePost, GetPopularPosts, GetPosts};
-use crate::api::response_struct::post::{GetLikeForPersonResponse, PostResponse};
-use crate::AppState;
-use crate::db::{heart, post, prelude::*, user};
 
 #[utoipa::path(
     tag = "Post",
@@ -34,9 +35,12 @@ pub async fn get_posts(
         .await;
 
     match posts {
-        Ok(posts) => {
-            HttpResponse::Ok().json(posts.iter().map(|p| PostResponse::from(p.clone())).collect::<Vec<PostResponse>>())
-        }
+        Ok(posts) => HttpResponse::Ok().json(
+            posts
+                .iter()
+                .map(|p| PostResponse::from(p.clone()))
+                .collect::<Vec<PostResponse>>(),
+        ),
         Err(err) => {
             eprintln!("Failed to fetch posts: {}", err);
             HttpResponse::InternalServerError().body("Failed to fetch posts")
@@ -51,39 +55,37 @@ pub async fn get_posts(
         (status = 400, description = "Invalid user_pid"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to insert a new post")
-    )
+    ),
+    description = "Create a new post.\nRequires user to be logged in."
 )]
 #[post("/post")]
 pub async fn create_post(
     post: web::Json<CreatePost>,
     req: HttpRequest,
-    app_state: web::Data<AppState>
+    app_state: web::Data<AppState>,
 ) -> impl Responder {
-    let user_pid = match get_pid_from_request(&req) {
-        Some(pid) => pid,
-        None => {
-            return HttpResponse::Unauthorized().finish();
-        }
-    };
-
-    match User::find()
-        .column(user::Column::Pid)
-        .filter(user::Column::Pid.eq(user_pid.clone()))
-        .one(&app_state.db_conn)
-        .await
-    {
-        Ok(Some(_)) => {}
-        Ok(None) => return HttpResponse::BadRequest().finish(),
-        Err(e) => {
-            eprintln!("check user failed: {e}");
-            return HttpResponse::InternalServerError().finish();
-        }
+    let (user, res) = UserAccount::new(
+        &req,
+        app_state.session_cache.clone(),
+        app_state.db_conn.clone(),
+    )
+    .await;
+    if let Some(resp) = res {
+        return resp;
     }
+    if !user.is_login() {
+        return HttpResponse::Unauthorized().finish();
+    }
+    let user_pid = user.get_pid().unwrap();
 
     let new_post = post::ActiveModel {
         user_pid: Set(user_pid),
         text: Set(post.text.clone()),
-        tags: Set(if let Some(tags) = post.tags.clone() {tags} else { Vec::new() }),
+        tags: Set(if let Some(tags) = post.tags.clone() {
+            tags
+        } else {
+            Vec::new()
+        }),
         post_at: Set(DateTimeWithTimeZone::from(chrono::Utc::now())),
         ..Default::default()
     };
@@ -91,7 +93,7 @@ pub async fn create_post(
     match new_post.insert(&app_state.db_conn).await {
         Ok(_) => HttpResponse::Ok().finish(),
         Err(e) => {
-            eprintln!("{}",e);
+            eprintln!("{}", e);
             HttpResponse::InternalServerError().finish()
         }
     }
@@ -103,19 +105,22 @@ pub async fn create_post(
         (status = 200, description = "Ok", body = Vec<PostResponse>),
         (status = 500, description = "Failed to fetch popular posts")
     ),
-    description = "Get popular posts from cache."
+    description = "Get popular posts from popular_cache."
 )]
 #[get("/get_popular_posts")]
 pub async fn get_popular_posts(
     app_state: web::Data<AppState>,
-    _query: web::Json<GetPopularPosts>
+    _query: web::Json<GetPopularPosts>,
 ) -> impl Responder {
-    let cache = app_state.cache.clone();
+    let cache = app_state.popular_cache.clone();
     let popular_posts = cache.get(&0).await;
     match popular_posts {
-        Some(posts) => {
-            HttpResponse::Ok().json(posts.iter().map(|p| PostResponse::from(p.clone())).collect::<Vec<PostResponse>>())
-        }
+        Some(posts) => HttpResponse::Ok().json(
+            posts
+                .iter()
+                .map(|p| PostResponse::from(p.clone()))
+                .collect::<Vec<PostResponse>>(),
+        ),
         None => {
             error!("Cache miss for popular posts");
             HttpResponse::InternalServerError().finish()
@@ -140,35 +145,45 @@ pub async fn get_like_for_person(
     post_ids: web::Json<Option<Vec<i32>>>,
     comment_ids: web::Json<Option<Vec<i32>>>,
 ) -> impl Responder {
-    let user_pid = match get_pid_from_request(&req) {
-        Some(pid) => pid,
-        None => {
-            return HttpResponse::Unauthorized().finish();
-        }
-    };
+    let (user, res) = UserAccount::new(
+        &req,
+        app_state.session_cache.clone(),
+        app_state.db_conn.clone(),
+    )
+    .await;
+    if let Some(resp) = res {
+        return resp;
+    }
+    if !user.is_login() {
+        return HttpResponse::Unauthorized().finish();
+    }
+    let user_pid = user.get_pid().unwrap();
 
-    if (post_ids.is_none() && comment_ids.is_none()) || (post_ids.is_some() && comment_ids.is_some()) {
+    if (post_ids.is_none() && comment_ids.is_none())
+        || (post_ids.is_some() && comment_ids.is_some())
+    {
         return HttpResponse::BadRequest().finish();
     }
 
     let likes = heart::Entity::find()
         .filter(heart::Column::UserPid.eq(user_pid))
-        .filter(
-            if let Some(post_ids) = post_ids.as_ref() {
-                heart::Column::PostId.is_in(post_ids.clone())
-            } else if let Some(comment_ids) = comment_ids.as_ref() {
-                heart::Column::CommentId.is_in(comment_ids.clone())
-            } else {
-                return HttpResponse::BadRequest().finish();
-            }
-        )
+        .filter(if let Some(post_ids) = post_ids.as_ref() {
+            heart::Column::PostId.is_in(post_ids.clone())
+        } else if let Some(comment_ids) = comment_ids.as_ref() {
+            heart::Column::CommentId.is_in(comment_ids.clone())
+        } else {
+            return HttpResponse::BadRequest().finish();
+        })
         .all(&app_state.db_conn)
         .await;
 
     match likes {
-        Ok(likes) => {
-            HttpResponse::Ok().json(likes.iter().map(|l| GetLikeForPersonResponse::from(l.clone())).collect::<Vec<GetLikeForPersonResponse>>())
-        }
+        Ok(likes) => HttpResponse::Ok().json(
+            likes
+                .iter()
+                .map(|l| GetLikeForPersonResponse::from(l.clone()))
+                .collect::<Vec<GetLikeForPersonResponse>>(),
+        ),
         Err(error) => {
             error!("{}", error);
             HttpResponse::InternalServerError().finish()
@@ -176,10 +191,44 @@ pub async fn get_like_for_person(
     }
 }
 
-pub fn get_pid_from_request(req: &HttpRequest) -> Option<String> {
-    if let Some(cookie) = req.cookie("Session") {
-        Some(cookie.value().to_string())
-    } else {
-        None
+#[utoipa::path(
+    tag = "Post",
+    responses(
+        (status = 200, description = "Ok", body = Vec<PostResponse>),
+    )
+)]
+#[get("/get_personal_post")]
+pub async fn get_personal_post(
+    app_state: web::Data<AppState>,
+    query: web::Json<GetPersonalPosts>,
+) -> impl Responder {
+    let posts = Post::find()
+        .find_also_related(User)
+        .filter(user::Column::Pid.eq(query.user_pid.clone()))
+        .order_by(post::Column::PostAt, Order::Desc)
+        .filter(if let Some(time_before) = query.time_before {
+            post::Column::PostAt.lt(DateTimeWithTimeZone::from(time_before))
+        } else {
+            post::Column::PostAt.lt(DateTimeWithTimeZone::from(chrono::Utc::now()))
+        })
+        .limit(if let Some(limit) = query.limit {
+            limit as u64
+        } else {
+            30
+        })
+        .all(&app_state.db_conn)
+        .await;
+
+    match posts {
+        Ok(person_posts) => HttpResponse::Ok().json(
+            person_posts
+                .iter()
+                .map(|p| PostResponse::from(p.clone()))
+                .collect::<Vec<PostResponse>>(),
+        ),
+        Err(err) => {
+            error!("Failed to fetch personal posts: {}", err);
+            HttpResponse::InternalServerError().finish()
+        }
     }
 }

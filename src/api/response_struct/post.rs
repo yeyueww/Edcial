@@ -1,6 +1,6 @@
+use crate::db::{heart, post, user};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-use crate::db::{heart, post, user};
 
 #[derive(Deserialize, Serialize, Clone, Debug, ToSchema)]
 pub struct PostResponse {
@@ -47,11 +47,11 @@ impl From<heart::Model> for GetLikeForPersonResponse {
     fn from(model: heart::Model) -> Self {
         GetLikeForPersonResponse {
             liked_posts: match model.post_id {
-                1.. => {Some(model.post_id as u64)}
+                1.. => Some(model.post_id as u64),
                 _ => None,
             },
             liked_comments: match model.comment_id {
-                1.. => {Some(model.comment_id as u64)}
+                1.. => Some(model.comment_id as u64),
                 _ => None,
             },
         }

@@ -32,7 +32,7 @@ impl MigrationTrait for Migration {
                     .col(string(User::Email).not_null().unique_key())
                     .col(string(User::Password).not_null())
                     .col(timestamp_with_time_zone(User::CreatedAt).not_null())
-                    .to_owned()
+                    .to_owned(),
             )
             .await?;
 
@@ -47,7 +47,7 @@ impl MigrationTrait for Migration {
                     .col(timestamp_with_time_zone(Comment::CommentAt).not_null())
                     .col(string(Comment::Text).not_null())
                     .col(big_unsigned(Comment::Heart).not_null().default(0))
-                    .to_owned()
+                    .to_owned(),
             )
             .await?;
 
@@ -60,10 +60,10 @@ impl MigrationTrait for Migration {
                     .col(big_unsigned(Repost::PostId).not_null())
                     .col(string(Repost::UserPid).not_null())
                     .col(timestamp_with_time_zone(Repost::RepostAt).not_null())
-                    .to_owned()
+                    .to_owned(),
             )
             .await?;
-        
+
         manager
             .create_table(
                 Table::create()
@@ -73,7 +73,7 @@ impl MigrationTrait for Migration {
                     .col(string(Heart::UserPid).not_null())
                     .col(big_unsigned(Heart::PostId))
                     .col(big_unsigned(Heart::CommentId))
-                    .to_owned()
+                    .to_owned(),
             )
             .await?;
 
@@ -141,7 +141,7 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
-        
+
         manager
             .create_foreign_key(
                 ForeignKey::create()
@@ -176,7 +176,8 @@ impl MigrationTrait for Migration {
                     .table(Comment::Table)
                     .table(Repost::Table)
                     .table(Heart::Table)
-                    .to_owned())
+                    .to_owned(),
+            )
             .await
     }
 }

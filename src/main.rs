@@ -1,43 +1,50 @@
-use sea_orm::{ColumnTrait, QuerySelect};
+mod account;
 mod api;
-
 mod db;
 mod middleware;
 
-use actix_web::{web, App, HttpServer};
+use std::{env, time::Duration};
+
+use actix_cors::Cors;
+use actix_web::{App, HttpServer, web};
+use log::{error, info};
 use migration::{Migrator, MigratorTrait};
 use moka::future::Cache;
-use sea_orm::{ConnectOptions, Database, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
-use std::env;
-use std::time::Duration;
-use actix_cors::Cors;
-use log::{error, info};
-use sea_orm::prelude::DateTimeWithTimeZone;
+use sea_orm::{
+    ColumnTrait, ConnectOptions, Database, DatabaseConnection, EntityTrait, QueryFilter,
+    QueryOrder, QuerySelect, prelude::DateTimeWithTimeZone,
+};
 use utoipa::openapi::Contact;
 use utoipa_actix_web::AppExt;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::api::*;
-use crate::db::{post, user};
-use crate::db::prelude::{Post, User};
+use crate::db::{
+    post,
+    prelude::{Post, User},
+    user,
+};
 
 #[derive(Debug, Clone)]
 struct AppState {
     db_conn: DatabaseConnection,
-    cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>>,
+    popular_cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>>,
+    session_cache: Cache<String, String>,
 }
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     env_logger::init();
     dotenvy::dotenv().ok();
+
     let db_url = env::var("DATABASE_URL").expect("DATABASE_URL is not set in .env file");
     let host = env::var("HOST").expect("HOST is not set in .env file");
     let port = env::var("PORT").expect("PORT is not set in .env file");
     let server_url = format!("{host}:{port}");
 
     let mut connect_option = ConnectOptions::new(db_url);
-    connect_option.max_connections(10)
+    connect_option
+        .max_connections(10)
         .connect_timeout(Duration::from_secs(5))
         .acquire_timeout(Duration::from_secs(8))
         .idle_timeout(Duration::from_secs(8))
@@ -45,20 +52,28 @@ async fn main() -> std::io::Result<()> {
         .sqlx_logging(false) // disable SQLx logging
         .sqlx_logging_level(log::LevelFilter::Info);
 
-    let conn = Database::connect(connect_option).await.unwrap();
-    Migrator::up(&conn, None).await.unwrap();
-    let cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>> = Cache::new(1_000);
+    let database_conn = Database::connect(connect_option).await.unwrap();
+    Migrator::up(&database_conn, None).await.unwrap();
 
+    let popular_cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>> =
+        Cache::new(32 * 1024 * 1024); // 32 MB
+    let session_cache: Cache<String, String> = Cache::builder()
+        .time_to_idle(Duration::from_secs(3600))
+        .max_capacity(128 * 1024 * 1024) // 128 MB
+        .build();
 
     info!("伺服器啟動於 http://{}", server_url);
     info!("API 文件： http://{}/api/swagger-ui/", server_url);
 
-    let value = (conn.clone(), cache.clone());
+    let value = (database_conn.clone(), popular_cache.clone());
+    // Spawn a background task to update popular_cache every minute
     tokio::spawn(async move {
         loop {
             let popular_posts = Post::find()
                 .find_also_related(User)
-                .filter(post::Column::PostAt.gt(DateTimeWithTimeZone::from(chrono::Utc::now() - chrono::Duration::days(7))))
+                .filter(post::Column::PostAt.gt(DateTimeWithTimeZone::from(
+                    chrono::Utc::now() - chrono::Duration::days(7),
+                )))
                 .order_by(post::Column::Heart, sea_orm::Order::Desc)
                 .limit(100)
                 .all(&value.0)
@@ -68,7 +83,10 @@ async fn main() -> std::io::Result<()> {
                     value.1.insert(0, posts).await;
                 }
                 Err(e) => {
-                    error!("Failed to fetch popular posts for cache update: {}", e);
+                    error!(
+                        "Failed to fetch popular posts for popular_cache update: {}",
+                        e
+                    );
                 }
             }
             tokio::time::sleep(Duration::from_secs(60)).await;
@@ -80,14 +98,13 @@ async fn main() -> std::io::Result<()> {
             .allow_any_origin()
             .allow_any_method()
             .allow_any_header()
-            .allow_private_network_access()
-            .max_age(3600);
+            .allow_private_network_access();
         App::new()
-            .app_data(web::Data::new( AppState {
-                db_conn: conn.clone(),
-                cache: cache.clone(),
+            .app_data(web::Data::new(AppState {
+                db_conn: database_conn.clone(),
+                popular_cache: popular_cache.clone(),
+                session_cache: session_cache.clone(),
             }))
-            .wrap(middleware::session_refresh::SessionRefresh)
             .wrap(cors)
             .into_utoipa_app()
             .service(utoipa_actix_web::scope("/api/v1").configure(config))
@@ -117,13 +134,14 @@ async fn main() -> std::io::Result<()> {
 }
 
 fn config(cfg: &mut utoipa_actix_web::service_config::ServiceConfig) {
-    cfg
-        .service(get_posts)
+    cfg.service(get_posts)
         .service(create_post)
         .service(create_user)
         .service(login)
         .service(get_like_for_person)
         .service(get_popular_posts)
         .service(heart_post)
-    ;
+        .service(get_login_state)
+        .service(get_personal_post)
+        .service(get_user_pub_info);
 }

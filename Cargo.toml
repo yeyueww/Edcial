@@ -23,4 +23,4 @@ tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros"] }
 utoipa = {version = "5", features = ["actix_extras", "chrono"]}
 utoipa-actix-web = {version="0.1"}
 utoipa-swagger-ui = { version = "9", features = ["actix-web"] }
-uuid = {version = "1.18", features = ["v7", "serde"]}
+uuid = {version = "1.18", features = ["v4", "v7", "serde"]}
