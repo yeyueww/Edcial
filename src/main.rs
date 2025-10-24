@@ -3,8 +3,6 @@ mod api;
 mod db;
 mod middleware;
 
-use std::{env, time::Duration};
-use std::env::VarError;
 use actix_cors::Cors;
 use actix_web::{App, HttpServer, web};
 use log::{error, info};
@@ -14,6 +12,7 @@ use sea_orm::{
     ColumnTrait, ConnectOptions, Database, DatabaseConnection, EntityTrait, QueryFilter,
     QueryOrder, QuerySelect, prelude::DateTimeWithTimeZone,
 };
+use std::{env, time::Duration};
 use utoipa::openapi::Contact;
 use utoipa_actix_web::AppExt;
 use utoipa_swagger_ui::SwaggerUi;
@@ -63,7 +62,7 @@ async fn main() -> std::io::Result<()> {
     let popular_cache: Cache<u64, Vec<(post::Model, Option<user::Model>)>> =
         Cache::new(32 * 1024 * 1024); // 32 MB
     let session_cache: Cache<String, String> = Cache::builder()
-        .time_to_idle(Duration::from_secs(3600))
+        .time_to_idle(Duration::from_secs(60 * 60 * 24 * 7)) // 7 days
         .max_capacity(128 * 1024 * 1024) // 128 MB
         .build();
 
@@ -99,8 +98,8 @@ async fn main() -> std::io::Result<()> {
     });
 
     HttpServer::new(move || {
-        let mut cors = Cors::default()
-            .allowed_methods(cors_allow_methods.split(',').collect::<Vec<&str>>());
+        let mut cors =
+            Cors::default().allowed_methods(cors_allow_methods.split(',').collect::<Vec<&str>>());
         match cors_allow_origin.clone() {
             Ok(allow_origin) => {
                 cors = cors.allowed_origin(allow_origin.as_str());

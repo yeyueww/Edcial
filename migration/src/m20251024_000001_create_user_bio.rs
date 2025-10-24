@@ -10,7 +10,7 @@ impl MigrationTrait for Migration {
             .alter_table(
                 Table::alter()
                     .table(User::Table)
-                    .add_column(string(User::Bio))
+                    .add_column(string_null(User::Bio))
                     .to_owned(),
             )
             .await?;

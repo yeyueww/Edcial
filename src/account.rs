@@ -1,10 +1,5 @@
-use crate::db::user;
 use actix_web::{HttpRequest, HttpResponse};
-use log::error;
 use moka::future::Cache;
-use sea_orm::ColumnTrait;
-use sea_orm::QueryFilter;
-use sea_orm::{DatabaseConnection, EntityTrait};
 
 pub struct UserAccount {
     pid: Option<String>,
@@ -15,69 +10,31 @@ impl UserAccount {
     pub async fn new(
         req: &HttpRequest,
         session_cache: Cache<String, String>,
-        db_conn: DatabaseConnection,
     ) -> (Self, Option<HttpResponse>) {
-        // Check for "Session" cookie
-        if let Some(cookie) = req.cookie("Session") {
-            let pid = session_cache.get(&cookie.value().to_string()).await;
-            // If pid is found in cache, verify it against the database
-            if let Some(pid) = pid {
-                let user = user::Entity::find()
-                    .filter(user::Column::Pid.eq(pid.clone()))
-                    .one(&db_conn)
-                    .await;
-                match user {
-                    // User found
-                    Ok(Some(_)) => (
-                        UserAccount {
-                            pid: Some(pid),
-                            login: true,
-                        },
-                        None,
-                    ),
-                    // User not found
-                    Ok(None) => (
-                        UserAccount {
-                            pid: None,
-                            login: false,
-                        },
-                        Some(HttpResponse::Unauthorized().finish()),
-                    ),
-                    // Database error
-                    Err(e) => {
-                        error!("Database error while fetching user: {}", e);
-                        (
-                            UserAccount {
-                                pid: None,
-                                login: false,
-                            },
-                            Some(
-                                HttpResponse::InternalServerError()
-                                    .body(format!("Database error: {}", e)),
-                            ),
-                        )
-                    }
-                }
-            } else {
-                // PID not found in cache
-                (
+        let cookies = req.cookies().unwrap();
+        let names = cookies
+            .iter()
+            .enumerate()
+            .map(|c| (c.0, c.1.name().to_string()))
+            .collect::<Vec<(usize, String)>>();
+        for name in names {
+            if name.1.starts_with("session_") {
+                return (
                     UserAccount {
-                        pid: None,
-                        login: false,
+                        pid: session_cache.get(&name.1).await,
+                        login: true,
                     },
                     None,
-                )
+                );
             }
-        } else {
-            // No "Session" cookie found
-            (
-                UserAccount {
-                    pid: None,
-                    login: false,
-                },
-                None,
-            )
         }
+        (
+            UserAccount {
+                pid: None,
+                login: false,
+            },
+            None,
+        )
     }
 
     pub fn is_login(&self) -> bool {

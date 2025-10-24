@@ -64,12 +64,7 @@ pub async fn create_post(
     req: HttpRequest,
     app_state: web::Data<AppState>,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(
-        &req,
-        app_state.session_cache.clone(),
-        app_state.db_conn.clone(),
-    )
-    .await;
+    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
     if let Some(resp) = res {
         return resp;
     }
@@ -145,12 +140,7 @@ pub async fn get_like_for_person(
     post_ids: web::Json<Option<Vec<i32>>>,
     comment_ids: web::Json<Option<Vec<i32>>>,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(
-        &req,
-        app_state.session_cache.clone(),
-        app_state.db_conn.clone(),
-    )
-    .await;
+    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
     if let Some(resp) = res {
         return resp;
     }

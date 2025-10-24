@@ -21,12 +21,7 @@ pub async fn heart_post(
     comment_id: web::Json<Option<u64>>,
     req: HttpRequest,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(
-        &req,
-        app_state.session_cache.clone(),
-        app_state.db_conn.clone(),
-    )
-    .await;
+    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
 
     if let Some(resp) = res {
         return resp;

@@ -14,7 +14,7 @@ pub struct Model {
     pub email: String,
     pub password: String,
     pub created_at: DateTimeWithTimeZone,
-    pub bio: String,
+    pub bio: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -1,4 +1,5 @@
 use actix_web::cookie::Cookie;
+use actix_web::web::service;
 use actix_web::{HttpResponse, Responder, get, post, web};
 use log::{error, info};
 use sea_orm::prelude::*;
@@ -71,7 +72,11 @@ pub async fn login(
     query: web::Json<LoginRequest>,
 ) -> impl Responder {
     match user::Entity::find()
-        .columns([user::Column::Email, user::Column::Password])
+        .columns([
+            user::Column::Email,
+            user::Column::Password,
+            user::Column::Pid,
+        ])
         .filter(user::Column::Email.eq(query.email.clone()))
         .filter(user::Column::Password.eq(query.password.clone()))
         .one(&app_state.db_conn)
@@ -79,13 +84,13 @@ pub async fn login(
     {
         Ok(Some(user)) => {
             let pid = user.pid.clone();
+            let uuid = Uuid::new_v4().to_string();
+            let session_cache = app_state.session_cache.clone();
+            session_cache
+                .insert("session_".to_string() + uuid.as_str(), pid.clone())
+                .await;
             HttpResponse::Ok()
-                .cookie(
-                    Cookie::build("Session", pid)
-                        .path("/")
-                        .http_only(true)
-                        .finish(),
-                )
+                .cookie(Cookie::build("session_".to_string() + uuid.as_str(), pid).path("/").http_only(true).finish())
                 .finish()
         }
         Ok(None) => HttpResponse::Unauthorized().finish(),
@@ -141,12 +146,7 @@ pub async fn get_login_state(
     app_state: web::Data<AppState>,
     req: actix_web::HttpRequest,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(
-        &req,
-        app_state.session_cache.clone(),
-        app_state.db_conn.clone(),
-    )
-    .await;
+    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
     if let Some(resp) = res {
         return resp;
     }
