@@ -1,16 +1,14 @@
 use actix_web::cookie::Cookie;
-use actix_web::web::service;
 use actix_web::{HttpResponse, Responder, get, post, web};
-use log::{error, info};
+use log::{error};
 use sea_orm::prelude::*;
 use sea_orm::{ActiveModelTrait, EntityTrait, QueryFilter, QuerySelect, Set};
 
+use crate::AppState;
 use crate::account::UserAccount;
-use crate::api::request_struct::LoginRequest;
+use crate::api::request_struct::user::*;
+use crate::api::response_struct::user::*;
 use crate::db::user;
-use crate::{
-    AppState, api::request_struct::CreateUserRequest, api::response_struct::UserPubInfoResponse,
-};
 
 #[utoipa::path(
     tag = "User",
@@ -26,6 +24,7 @@ pub async fn create_user(
     app_state: web::Data<AppState>,
 ) -> impl Responder {
     match user::Entity::find()
+        .column(user::Column::Email)
         .filter(user::Column::Email.eq(request.email.clone()))
         .one(&app_state.db_conn)
         .await
@@ -41,7 +40,7 @@ pub async fn create_user(
     }
 
     let new_user = user::ActiveModel {
-        pid: Set(format!("did:edcial_main:{}", Uuid::now_v7().to_string())),
+        pid: Set(format!("did:edcial:{}", Uuid::now_v7().to_string())),
         name: Set(request.username.clone()),
         email: Set(request.email.clone()),
         password: Set(request.password.clone()),
@@ -70,7 +69,13 @@ pub async fn create_user(
 pub async fn login(
     app_state: web::Data<AppState>,
     query: web::Json<LoginRequest>,
+    req: actix_web::HttpRequest,
 ) -> impl Responder {
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+    if user_account.get_pid().is_some() {
+        return HttpResponse::Ok().finish();
+    }
+
     match user::Entity::find()
         .columns([
             user::Column::Email,
@@ -137,21 +142,64 @@ pub async fn get_user_pub_info(
     responses(
         (status = 200, description = "Login state retrieved"),
         (status = 401, description = "User not logged in"),
-        (status = 500, description = "Internal Server Error")
     ),
     description = "Check if the user is logged in, don't need any parameters, use cookie to identify user"
 )]
-#[get("/get_login_state")]
-pub async fn get_login_state(
+#[get("/login_state")]
+pub async fn login_state(
     app_state: web::Data<AppState>,
     req: actix_web::HttpRequest,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
-    if let Some(resp) = res {
-        return resp;
-    }
-    if !user.is_login() {
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+    if user_account.get_pid().is_none() {
         return HttpResponse::Unauthorized().finish();
     }
     HttpResponse::Ok().finish()
+}
+
+#[utoipa::path(
+    tag = "User",
+    responses(
+        (status = 200, description = "User bio updated"),
+        (status = 401, description = "User not logged in"),
+        (status = 500, description = "Internal Server Error"),
+    ),
+    description = "Update the user's bio, use cookie to identify user"
+)]
+#[post("/update_bio")]
+pub async fn update_user_bio(
+    app_state: web::Data<AppState>,
+    req: actix_web::HttpRequest,
+    query: web::Json<UpdateBioRequest>,
+)  -> impl Responder {
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
+
+    let user = user::Entity::find()
+        .filter(user::Column::Pid.eq(user_pid.clone()))
+        .one(&app_state.db_conn)
+        .await;
+
+    match user {
+        Ok(Some(user_model)) => {
+            let mut active_model: user::ActiveModel = user_model.into();
+            active_model.bio = Set(Some(query.bio.clone()));
+            match active_model.update(&app_state.db_conn).await {
+                Ok(_) => HttpResponse::Ok().finish(),
+                Err(e) => {
+                    error!("Failed to update bio: {}", e);
+                    HttpResponse::InternalServerError().finish()
+                }
+            }
+        }
+        Ok(None) => HttpResponse::NotFound().finish(),
+        Err(e) => {
+            error!("Failed to find user: {}", e);
+            HttpResponse::InternalServerError().finish()
+        }
+    }
 }

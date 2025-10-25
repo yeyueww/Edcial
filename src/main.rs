@@ -155,10 +155,13 @@ fn config(cfg: &mut utoipa_actix_web::service_config::ServiceConfig) {
         .service(create_post)
         .service(create_user)
         .service(login)
-        .service(get_like_for_person)
+        .service(get_liked_posts)
+        .service(get_liked_comment)
         .service(get_popular_posts)
         .service(heart_post)
-        .service(get_login_state)
+        .service(login_state)
         .service(get_personal_post)
-        .service(get_user_pub_info);
+        .service(get_user_pub_info)
+        .service(update_user_bio)
+    ;
 }

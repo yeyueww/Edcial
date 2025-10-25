@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::account::UserAccount;
-use crate::api::request_struct::{CreatePost, GetPersonalPosts, GetPopularPosts, GetPosts};
-use crate::api::response_struct::post::{GetLikeForPersonResponse, PostResponse};
+use crate::api::request_struct::post::*;
+use crate::api::response_struct::post::*;
 use crate::db::{heart, post, prelude::*, user};
 use actix_web::{HttpRequest, HttpResponse, Responder, get, post, web};
 use log::error;
@@ -52,7 +52,6 @@ pub async fn get_posts(
     tag = "Post",
     responses(
         (status = 200, description = "Inserted a new post"),
-        (status = 400, description = "Invalid user_pid"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to insert a new post")
     ),
@@ -64,14 +63,12 @@ pub async fn create_post(
     req: HttpRequest,
     app_state: web::Data<AppState>,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
-    if let Some(resp) = res {
-        return resp;
-    }
-    if !user.is_login() {
-        return HttpResponse::Unauthorized().finish();
-    }
-    let user_pid = user.get_pid().unwrap();
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+    
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
 
     let new_post = post::ActiveModel {
         user_pid: Set(user_pid),
@@ -105,7 +102,6 @@ pub async fn create_post(
 #[get("/get_popular_posts")]
 pub async fn get_popular_posts(
     app_state: web::Data<AppState>,
-    _query: web::Json<GetPopularPosts>,
 ) -> impl Responder {
     let cache = app_state.popular_cache.clone();
     let popular_posts = cache.get(&0).await;
@@ -126,44 +122,29 @@ pub async fn get_popular_posts(
 #[utoipa::path(
     tag = "Post",
     responses(
-        (status = 200, description = "Ok", body = Vec<GetLikeForPersonResponse>),
+        (status = 200, description = "Ok", body = Vec<GetLikedPostsResponse>),
         (status = 400, description = "No post_ids or comment_ids provided or both provided"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
-    description = "If user has login, get if it liked for the given post_ids or comment_ids."
+    description = "If user has login, get if it liked for the given post_ids."
 )]
-#[get("/get_like_for_person")]
-pub async fn get_like_for_person(
+#[get("/get_liked_posts")]
+pub async fn get_liked_posts(
     app_state: web::Data<AppState>,
     req: HttpRequest,
-    post_ids: web::Json<Option<Vec<i32>>>,
-    comment_ids: web::Json<Option<Vec<i32>>>,
+    query: web::Json<GetLikedPosts>,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
-    if let Some(resp) = res {
-        return resp;
-    }
-    if !user.is_login() {
-        return HttpResponse::Unauthorized().finish();
-    }
-    let user_pid = user.get_pid().unwrap();
-
-    if (post_ids.is_none() && comment_ids.is_none())
-        || (post_ids.is_some() && comment_ids.is_some())
-    {
-        return HttpResponse::BadRequest().finish();
-    }
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+    
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
 
     let likes = heart::Entity::find()
         .filter(heart::Column::UserPid.eq(user_pid))
-        .filter(if let Some(post_ids) = post_ids.as_ref() {
-            heart::Column::PostId.is_in(post_ids.clone())
-        } else if let Some(comment_ids) = comment_ids.as_ref() {
-            heart::Column::CommentId.is_in(comment_ids.clone())
-        } else {
-            return HttpResponse::BadRequest().finish();
-        })
+        .filter(heart::Column::PostId.is_in(query.post_ids.clone()))
         .all(&app_state.db_conn)
         .await;
 
@@ -171,8 +152,51 @@ pub async fn get_like_for_person(
         Ok(likes) => HttpResponse::Ok().json(
             likes
                 .iter()
-                .map(|l| GetLikeForPersonResponse::from(l.clone()))
-                .collect::<Vec<GetLikeForPersonResponse>>(),
+                .map(|l| GetLikedPostsResponse::from(l.clone()))
+                .collect::<Vec<GetLikedPostsResponse>>(),
+        ),
+        Err(error) => {
+            error!("{}", error);
+            HttpResponse::InternalServerError().finish()
+        }
+    }
+}
+
+#[utoipa::path(
+    tag = "Post",
+    responses(
+        (status = 200, description = "Ok", body = Vec<GetLikedCommentsResponse>),
+        (status = 400, description = "No post_ids or comment_ids provided or both provided"),
+        (status = 401, description = "User not logged in"),
+        (status = 500, description = "Failed to fetch likes")
+    ),
+    description = "If user has login, get if it liked for the given comment_ids."
+)]
+#[get("/get_liked_comment")]
+pub async fn get_liked_comment(
+    app_state: web::Data<AppState>,
+    req: HttpRequest,
+    query: web::Json<GetLikedComments>,
+) -> impl Responder {
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
+
+    let likes = heart::Entity::find()
+        .filter(heart::Column::UserPid.eq(user_pid))
+        .filter(heart::Column::CommentId.is_in(query.comment_ids.clone()))
+        .all(&app_state.db_conn)
+        .await;
+
+    match likes {
+        Ok(likes) => HttpResponse::Ok().json(
+            likes
+                .iter()
+                .map(|l| GetLikedCommentsResponse::from(l.clone()))
+                .collect::<Vec<GetLikedCommentsResponse>>(),
         ),
         Err(error) => {
             error!("{}", error);

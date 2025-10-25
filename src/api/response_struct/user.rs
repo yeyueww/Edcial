@@ -8,6 +8,7 @@ pub struct UserPubInfoResponse {
     pub pid: String,
     pub username: String,
     pub created_at: String,
+    pub bio: Option<String>,
 }
 
 impl From<user::Model> for UserPubInfoResponse {
@@ -16,6 +17,7 @@ impl From<user::Model> for UserPubInfoResponse {
             pid: user.pid,
             username: user.name,
             created_at: user.created_at.to_string(),
+            bio: user.bio,
         }
     }
 }

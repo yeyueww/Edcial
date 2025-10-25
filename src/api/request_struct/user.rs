@@ -22,8 +22,6 @@ pub struct LoginRequest {
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
-pub struct GetPersonalPosts {
-    pub user_pid: String,
-    pub time_before: Option<chrono::DateTime<chrono::Utc>>,
-    pub limit: Option<u32>,
+pub struct UpdateBioRequest {
+    pub bio: String,
 }
