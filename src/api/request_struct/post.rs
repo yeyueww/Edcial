@@ -11,11 +11,23 @@ pub struct CreatePost {
 pub struct GetPosts {
     /// Fetch posts created before this time (UTC)
     pub time_before: Option<chrono::DateTime<chrono::Utc>>,
-    /// Maximum number of posts to retrieve
+    /// Maximum number of posts to retrieve: Default is 30
     pub limit: Option<u8>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
-pub struct GetPopularPosts {
-    pub limit: Option<u8>,
+pub struct GetPersonalPosts {
+    pub user_pid: String,
+    pub time_before: Option<chrono::DateTime<chrono::Utc>>,
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+pub struct GetLikedPosts {
+    pub post_ids: Vec<i32>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+pub struct GetLikedComments {
+    pub comment_ids: Vec<i32>,
 }

@@ -21,17 +21,12 @@ pub async fn heart_post(
     comment_id: web::Json<Option<u64>>,
     req: HttpRequest,
 ) -> impl Responder {
-    let (user, res) = UserAccount::new(&req, app_state.session_cache.clone()).await;
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
 
-    if let Some(resp) = res {
-        return resp;
-    }
-
-    if !user.is_login() {
-        return HttpResponse::Unauthorized().finish();
-    }
-
-    let user_pid = user.get_pid().unwrap();
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
 
     if (post_id.is_none() && comment_id.is_none()) || (post_id.is_some() && comment_id.is_some()) {
         return HttpResponse::BadRequest().finish();

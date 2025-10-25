@@ -38,22 +38,27 @@ impl From<(post::Model, Option<user::Model>)> for PostResponse {
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, ToSchema)]
-pub struct GetLikeForPersonResponse {
+pub struct GetLikedPostsResponse {
     liked_posts: Option<u64>,
+}
+
+impl From<heart::Model> for GetLikedPostsResponse {
+    fn from(model: heart::Model) -> Self {
+        GetLikedPostsResponse {
+            liked_posts: Some(model.post_id as u64),
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, ToSchema)]
+pub struct GetLikedCommentsResponse {
     liked_comments: Option<u64>,
 }
 
-impl From<heart::Model> for GetLikeForPersonResponse {
+impl From<heart::Model> for GetLikedCommentsResponse {
     fn from(model: heart::Model) -> Self {
-        GetLikeForPersonResponse {
-            liked_posts: match model.post_id {
-                1.. => Some(model.post_id as u64),
-                _ => None,
-            },
-            liked_comments: match model.comment_id {
-                1.. => Some(model.comment_id as u64),
-                _ => None,
-            },
+        GetLikedCommentsResponse {
+            liked_comments: Some(model.comment_id as u64),
         }
     }
 }

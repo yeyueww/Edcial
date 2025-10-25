@@ -1,6 +1,3 @@
-mod post;
-mod user;
-mod user_action;
-
-pub use post::*;
-pub use user::*;
+pub mod post;
+pub mod user;
+pub mod user_action;
