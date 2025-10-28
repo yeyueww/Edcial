@@ -164,5 +164,6 @@ fn config(cfg: &mut utoipa_actix_web::service_config::ServiceConfig) {
         .service(get_user_pub_info)
         .service(update_user_bio)
         .service(get_self_pub_info)
-        .service(change_name);
+        .service(change_name)
+        .service(get_server_name);
 }
