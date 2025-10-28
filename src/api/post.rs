@@ -64,7 +64,7 @@ pub async fn create_post(
     app_state: web::Data<AppState>,
 ) -> impl Responder {
     let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
-    
+
     let user_pid = match user_account.get_pid() {
         Some(pid) => pid,
         None => return HttpResponse::Unauthorized().finish(),
@@ -100,9 +100,7 @@ pub async fn create_post(
     description = "Get popular posts from popular_cache."
 )]
 #[get("/get_popular_posts")]
-pub async fn get_popular_posts(
-    app_state: web::Data<AppState>,
-) -> impl Responder {
+pub async fn get_popular_posts(app_state: web::Data<AppState>) -> impl Responder {
     let cache = app_state.popular_cache.clone();
     let popular_posts = cache.get(&0).await;
     match popular_posts {
@@ -123,7 +121,7 @@ pub async fn get_popular_posts(
     tag = "Post",
     responses(
         (status = 200, description = "Ok", body = Vec<GetLikedPostsResponse>),
-        (status = 400, description = "No post_ids or comment_ids provided or both provided"),
+        (status = 400, description = "No post_ids provided"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
@@ -136,7 +134,7 @@ pub async fn get_liked_posts(
     query: web::Json<GetLikedPosts>,
 ) -> impl Responder {
     let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
-    
+
     let user_pid = match user_account.get_pid() {
         Some(pid) => pid,
         None => return HttpResponse::Unauthorized().finish(),
@@ -166,7 +164,7 @@ pub async fn get_liked_posts(
     tag = "Post",
     responses(
         (status = 200, description = "Ok", body = Vec<GetLikedCommentsResponse>),
-        (status = 400, description = "No post_ids or comment_ids provided or both provided"),
+        (status = 400, description = "No comment_ids provided."),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
