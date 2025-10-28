@@ -1,6 +1,6 @@
 use actix_web::cookie::Cookie;
 use actix_web::{HttpResponse, Responder, get, post, web};
-use log::{error};
+use log::error;
 use sea_orm::prelude::*;
 use sea_orm::{ActiveModelTrait, EntityTrait, QueryFilter, QuerySelect, Set};
 
@@ -95,7 +95,12 @@ pub async fn login(
                 .insert("session_".to_string() + uuid.as_str(), pid.clone())
                 .await;
             HttpResponse::Ok()
-                .cookie(Cookie::build("session_".to_string() + uuid.as_str(), pid).path("/").http_only(true).finish())
+                .cookie(
+                    Cookie::build("session_".to_string() + uuid.as_str(), pid)
+                        .path("/")
+                        .http_only(true)
+                        .finish(),
+                )
                 .finish()
         }
         Ok(None) => HttpResponse::Unauthorized().finish(),
@@ -171,7 +176,7 @@ pub async fn update_user_bio(
     app_state: web::Data<AppState>,
     req: actix_web::HttpRequest,
     query: web::Json<UpdateBioRequest>,
-)  -> impl Responder {
+) -> impl Responder {
     let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
 
     let user_pid = match user_account.get_pid() {
@@ -192,6 +197,94 @@ pub async fn update_user_bio(
                 Ok(_) => HttpResponse::Ok().finish(),
                 Err(e) => {
                     error!("Failed to update bio: {}", e);
+                    HttpResponse::InternalServerError().finish()
+                }
+            }
+        }
+        Ok(None) => HttpResponse::NotFound().finish(),
+        Err(e) => {
+            error!("Failed to find user: {}", e);
+            HttpResponse::InternalServerError().finish()
+        }
+    }
+}
+
+#[utoipa::path(
+    tag = "User",
+    responses(
+        (status = 200, description = "Self user info retrieved", body = UserPubInfoResponse),
+        (status = 401, description = "User not logged in"),
+        (status = 500, description = "Internal Server Error")
+    ),
+    description = "Get the info of the logged-in user, use cookie to identify user"
+)]
+#[get("/get_self_pub_info")]
+async fn get_self_pub_info(
+    app_state: web::Data<AppState>,
+    req: actix_web::HttpRequest,
+) -> impl Responder {
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
+
+    let user = user::Entity::find()
+        .filter(user::Column::Pid.eq(user_pid))
+        .one(&app_state.db_conn)
+        .await;
+
+    match user {
+        Ok(Some(user)) => HttpResponse::Ok().json(UserPubInfoResponse::from(user)),
+        Ok(None) => HttpResponse::NotFound().finish(),
+        Err(e) => {
+            error!("{}", e);
+            HttpResponse::InternalServerError().finish()
+        }
+    }
+}
+
+#[utoipa::path(
+    tag = "User",
+    responses(
+        (status = 200, description = "User name changed"),
+        (status = 400, description = "new_name is empty or too long(64 chars max)"),
+        (status = 401, description = "User not logged in"),
+        (status = 500, description = "Internal Server Error"),
+    ),
+    description = "Change the user's name, use cookie to identify user"
+)]
+#[post("/change_name/{new_name}")]
+async fn change_name(
+    app_state: web::Data<AppState>,
+    req: actix_web::HttpRequest,
+    new_name: web::Path<String>,
+) -> impl Responder {
+    if new_name.is_empty() || new_name.len() > 64 {
+        return HttpResponse::BadRequest().finish();
+    }
+
+    let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
+
+    let user_pid = match user_account.get_pid() {
+        Some(pid) => pid,
+        None => return HttpResponse::Unauthorized().finish(),
+    };
+
+    let user = user::Entity::find()
+        .filter(user::Column::Pid.eq(user_pid))
+        .one(&app_state.db_conn)
+        .await;
+
+    match user {
+        Ok(Some(user_model)) => {
+            let mut active_model: user::ActiveModel = user_model.into();
+            active_model.name = Set(new_name.into_inner());
+            match active_model.update(&app_state.db_conn).await {
+                Ok(_) => HttpResponse::Ok().finish(),
+                Err(e) => {
+                    error!("Failed to update name: {}", e);
                     HttpResponse::InternalServerError().finish()
                 }
             }

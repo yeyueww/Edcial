@@ -76,7 +76,11 @@ pub async fn heart_post(
     }
 }
 
-pub async fn repost_post() -> impl Responder {
+pub async fn repost_post(
+    _app_state: web::Data<AppState>,
+    _repost_id: web::Json<u64>,
+    _req: HttpRequest,
+) -> impl Responder {
     todo!();
     HttpResponse::Ok().body("Repost")
 }

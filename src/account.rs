@@ -1,4 +1,4 @@
-use actix_web::{HttpRequest};
+use actix_web::HttpRequest;
 use moka::future::Cache;
 
 pub struct UserAccount {
@@ -6,10 +6,7 @@ pub struct UserAccount {
 }
 
 impl UserAccount {
-    pub async fn new(
-        req: &HttpRequest,
-        session_cache: Cache<String, String>,
-    ) -> Self {
+    pub async fn new(req: &HttpRequest, session_cache: Cache<String, String>) -> Self {
         let cookies = req.cookies().unwrap();
         let names = cookies
             .iter()
@@ -18,16 +15,13 @@ impl UserAccount {
             .collect::<Vec<(usize, String)>>();
         for name in names {
             if name.1.starts_with("session_") {
-                return 
-                    UserAccount {
-                        pid: session_cache.get(&name.1).await,
-                    };
+                if let Some(pid) = session_cache.get(&name.1).await {
+                    return UserAccount { pid: Some(pid) };
+                }
             }
         }
-        
-            UserAccount {
-                pid: None,
-            }
+
+        UserAccount { pid: None }
     }
 
     pub fn get_pid(&self) -> Option<String> {
