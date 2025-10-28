@@ -268,7 +268,7 @@ async fn change_name(
     };
 
     let user = user::Entity::find()
-        .filter(user::Column::Pid.eq(user_pid.clone()))
+        .filter(user::Column::Pid.eq(user_pid))
         .one(&app_state.db_conn)
         .await;
 
