@@ -249,6 +249,7 @@ async fn get_self_pub_info(
     tag = "User",
     responses(
         (status = 200, description = "User name changed"),
+        (status = 400, description = "new_name is empty or too long(64 chars max)"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Internal Server Error"),
     ),
@@ -260,6 +261,10 @@ async fn change_name(
     req: actix_web::HttpRequest,
     new_name: web::Path<String>,
 ) -> impl Responder {
+    if new_name.is_empty() || new_name.len() > 64 {
+        return HttpResponse::BadRequest().finish();
+    }
+
     let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
 
     let user_pid = match user_account.get_pid() {
