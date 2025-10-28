@@ -231,7 +231,7 @@ async fn get_self_pub_info(
     };
 
     let user = user::Entity::find()
-        .filter(user::Column::Pid.eq(user_pid.clone()))
+        .filter(user::Column::Pid.eq(user_pid))
         .one(&app_state.db_conn)
         .await;
 
