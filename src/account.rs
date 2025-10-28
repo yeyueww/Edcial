@@ -15,14 +15,8 @@ impl UserAccount {
             .collect::<Vec<(usize, String)>>();
         for name in names {
             if name.1.starts_with("session_") {
-                let pid = session_cache.get(&name.1).await;
-                match pid {
-                    None => {
-                        continue;
-                    }
-                    Some(pid) => {
-                        return UserAccount { pid: Some(pid) };
-                    }
+                if let Some(pid) = session_cache.get(&name.1).await {
+                    return UserAccount { pid: Some(pid) };
                 }
             }
         }

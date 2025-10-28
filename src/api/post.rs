@@ -164,7 +164,7 @@ pub async fn get_liked_posts(
     tag = "Post",
     responses(
         (status = 200, description = "Ok", body = Vec<GetLikedCommentsResponse>),
-        (status = 400, description = "No comment_ids provided."),
+        (status = 400, description = "No comment_ids provided"),
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
