@@ -98,14 +98,16 @@ async fn main() -> std::io::Result<()> {
     });
 
     HttpServer::new(move || {
-        let mut cors =
-            Cors::default().allowed_methods(cors_allow_methods.split(',').collect::<Vec<&str>>());
+        let mut cors = Cors::default()
+            .allowed_methods(cors_allow_methods.split(',').collect::<Vec<&str>>())
+            .supports_credentials();
         match cors_allow_origin.clone() {
             Ok(allow_origin) => {
                 cors = cors.allowed_origin(allow_origin.as_str());
             }
             Err(_) => {
-                cors = cors.allow_any_origin();
+                // For DEV
+                cors = cors.allowed_origin("http://localhost:5173");
             }
         }
         match cors_allow_headers.clone() {
