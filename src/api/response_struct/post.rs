@@ -16,6 +16,8 @@ pub struct PostResponse {
     pub tags: Vec<String>,
     /// Content of the post
     pub text: String,
+    /// Unique identifier for the post
+    pub post_id: u64,
 }
 
 impl From<(post::Model, Option<user::Model>)> for PostResponse {
@@ -33,6 +35,7 @@ impl From<(post::Model, Option<user::Model>)> for PostResponse {
             heart: model.0.heart,
             tags: model.0.tags,
             text: model.0.text,
+            post_id: model.0.id as u64,
         }
     }
 }
