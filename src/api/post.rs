@@ -11,11 +11,15 @@ use sea_orm::{Order, QueryOrder, QuerySelect, Set, prelude::*};
     tag = "Post",
     responses(
         (status = 200, description = "Ok", body = Vec<PostResponse>),
+    ),
+    params(
+        ("time_before" = Option<String>, Query, description = "Fetch posts created before this time (UTC, ISO 8601 format)"),
+        ("limit" = Option<u8>, Query, description = "Maximum number of posts to retrieve (default: 30)")
     )
 )]
 #[get("/get_posts")]
 pub async fn get_posts(
-    query: web::Json<GetPosts>,
+    query: web::Query<GetPosts>,
     app_state: web::Data<AppState>,
 ) -> impl Responder {
     let posts = Post::find()
@@ -125,9 +129,9 @@ pub async fn get_popular_posts(app_state: web::Data<AppState>) -> impl Responder
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
-    description = "If user has login, get if it liked for the given post_ids."
+    description = "Check if user has liked the given post_ids. Changed to POST method for HTTP compliance (arrays in body)."
 )]
-#[get("/get_liked_posts")]
+#[post("/get_liked_posts")]
 pub async fn get_liked_posts(
     app_state: web::Data<AppState>,
     req: HttpRequest,
@@ -168,9 +172,9 @@ pub async fn get_liked_posts(
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
-    description = "If user has login, get if it liked for the given comment_ids."
+    description = "Check if user has liked the given comment_ids. Changed to POST method for HTTP compliance (arrays in body)."
 )]
-#[get("/get_liked_comment")]
+#[post("/get_liked_comment")]
 pub async fn get_liked_comment(
     app_state: web::Data<AppState>,
     req: HttpRequest,
@@ -207,12 +211,17 @@ pub async fn get_liked_comment(
     tag = "Post",
     responses(
         (status = 200, description = "Ok", body = Vec<PostResponse>),
+    ),
+    params(
+        ("user_pid" = String, Query, description = "The PID of the user"),
+        ("time_before" = Option<String>, Query, description = "Fetch posts created before this time (UTC, ISO 8601 format)"),
+        ("limit" = Option<u32>, Query, description = "Maximum number of posts to retrieve (default: 30)")
     )
 )]
 #[get("/get_personal_post")]
 pub async fn get_personal_post(
     app_state: web::Data<AppState>,
-    query: web::Json<GetPersonalPosts>,
+    query: web::Query<GetPersonalPosts>,
 ) -> impl Responder {
     let posts = Post::find()
         .find_also_related(User)
