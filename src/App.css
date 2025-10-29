@@ -1,0 +1,34 @@
+@import url("https://font.emtech.cc/css/UnboundedSans");
+@import "tailwindcss";
+
+@theme {
+    --font-hero: "UnboundedSans", sans-serif;
+    --animate-hero: hero .5s cubic-bezier(.71, .04, .8, .77);
+
+    @keyframes hero {
+        0% {
+            opacity: 0;
+            transform: translate(0, 60%);
+        }
+
+        100% {
+            opacity: 1;
+        }
+    }
+
+}
+
+#root {
+    max-width: 100dvw;
+    margin: 0 auto;
+    text-align: center;
+}
+
+select,
+::picker(select) {
+    appearance: base-select;
+}
+
+.filter_tag {
+    @apply px-3 rounded-lg py-1 h-fit w-fit ring-1 ring-white has-checked:bg-sky-500;
+}
