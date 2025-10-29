@@ -1,5 +1,5 @@
+use actix_web::{HttpResponse, Responder, get};
 use std::env;
-use actix_web::{get, HttpResponse, Responder};
 
 #[utoipa::path(
     tag = "Info",
