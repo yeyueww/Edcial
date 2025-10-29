@@ -1,4 +1,4 @@
-use actix_web::cookie::{time, Cookie};
+use actix_web::cookie::{time, Cookie, SameSite};
 use actix_web::{HttpResponse, Responder, get, post, web};
 use actix_web::cookie::time::OffsetDateTime;
 use log::error;
@@ -100,6 +100,8 @@ pub async fn login(
                     Cookie::build("session_".to_string() + uuid.as_str(), pid)
                         .path("/")
                         .http_only(true)
+                        .same_site(SameSite::None)
+                        .secure(true)
                         .expires(OffsetDateTime::now_utc() + time::Duration::days(7))
                         .finish(),
                 )
