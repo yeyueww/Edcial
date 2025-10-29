@@ -1,5 +1,6 @@
-use actix_web::cookie::Cookie;
+use actix_web::cookie::{time, Cookie};
 use actix_web::{HttpResponse, Responder, get, post, web};
+use actix_web::cookie::time::OffsetDateTime;
 use log::error;
 use sea_orm::prelude::*;
 use sea_orm::{ActiveModelTrait, EntityTrait, QueryFilter, QuerySelect, Set};
@@ -99,6 +100,7 @@ pub async fn login(
                     Cookie::build("session_".to_string() + uuid.as_str(), pid)
                         .path("/")
                         .http_only(true)
+                        .expires(OffsetDateTime::now_utc() + time::Duration::days(7))
                         .finish(),
                 )
                 .finish()
