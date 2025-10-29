@@ -14,7 +14,7 @@ use sea_orm::{Order, QueryOrder, QuerySelect, Set, prelude::*};
     ),
     params(
         ("time_before" = Option<String>, Query, description = "Fetch posts created before this time (UTC, ISO 8601 format)"),
-        ("limit" = Option<u8>, Query, description = "Maximum number of posts to retrieve (default: 30)")
+        ("limit" = Option<u32>, Query, description = "Maximum number of posts to retrieve (default: 30)")
     )
 )]
 #[get("/get_posts")]
@@ -129,13 +129,14 @@ pub async fn get_popular_posts(app_state: web::Data<AppState>) -> impl Responder
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
-    description = "Check if user has liked the given post_ids. Changed to POST method for HTTP compliance (arrays in body)."
+    description = "Check if user has liked the given post_ids. Changed to POST method for HTTP compliance (arrays in body).",
+    params(GetLikedPosts)
 )]
-#[post("/get_liked_posts")]
+#[get("/get_liked_posts")]
 pub async fn get_liked_posts(
     app_state: web::Data<AppState>,
     req: HttpRequest,
-    query: web::Json<GetLikedPosts>,
+    query: web::Query<GetLikedPosts>,
 ) -> impl Responder {
     let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
 
@@ -172,13 +173,14 @@ pub async fn get_liked_posts(
         (status = 401, description = "User not logged in"),
         (status = 500, description = "Failed to fetch likes")
     ),
-    description = "Check if user has liked the given comment_ids. Changed to POST method for HTTP compliance (arrays in body)."
+    description = "Check if user has liked the given comment_ids. Changed to POST method for HTTP compliance (arrays in body).",
+    params(GetLikedComments)
 )]
-#[post("/get_liked_comment")]
+#[get("/get_liked_comment")]
 pub async fn get_liked_comment(
     app_state: web::Data<AppState>,
     req: HttpRequest,
-    query: web::Json<GetLikedComments>,
+    query: web::Query<GetLikedComments>,
 ) -> impl Responder {
     let user_account = UserAccount::new(&req, app_state.session_cache.clone()).await;
 
