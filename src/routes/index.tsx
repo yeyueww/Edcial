@@ -8,7 +8,7 @@ function Index() {
     return (
         <main className="">
             <div className="font-hero ">
-                <h1 className="text-8xl animate-hero">EDICAL</h1>
+                <h1 className="text-8xl animate-hero">EDCIAL</h1>
                 <h1 className="text-5xl">
                     跨校聯合社羣
                 </h1>

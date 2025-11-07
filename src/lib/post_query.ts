@@ -48,7 +48,7 @@ export async function QueryPost(filter: string, endpoint: string, cursor?: Date)
         default:
             break;
     }
-    if (endpoint == "EDICLOUD") {
+    if (endpoint == "EDCLOUD") {
         return posts_list.map((e, i) => {
             let resp: query_response = { text: e, tags: [], user_pid: "11", user_name: "test", post_id: i, heart: 0, post_at: Date() }
             return resp

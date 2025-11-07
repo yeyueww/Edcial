@@ -10,7 +10,7 @@ export type create_post = z.infer<typeof create_post>;
 
 
 export async function send_create_post(endpoint: string, post_data: create_post): Promise<boolean> {
-    if (endpoint == "EDICLOUD") {
+    if (endpoint == "EDCLOUD") {
         posts_list.push(post_data.text);
         return true;
     }
