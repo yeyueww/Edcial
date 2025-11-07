@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { create_post, send_create_post } from "../lib/send_post"
-export default function CreatePost({ endpoint }: { endpoint: string }) {
+export default function CreatePost({ endpoint, reload_cb }: { endpoint: string, reload_cb: Function }) {
     let [postbody, setPostBody] = useState("");
     let [defibirillate, setDefibrillate] = useState(false);
     return (
@@ -12,6 +12,7 @@ export default function CreatePost({ endpoint }: { endpoint: string }) {
                 send_create_post(endpoint, body).then(() => {
                     alert("Post sent")
                     setPostBody("");
+                    reload_cb();
                     setDefibrillate(false);
                 }).catch(err => {
                     alert(err)

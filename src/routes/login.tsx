@@ -15,6 +15,7 @@ const fetch_servers = async () => {
     if (resp.ok && resp_json) {
         servers = server_list_schema.parse(resp_json)['server-list']
     }
+    servers = ["EDICLOUD"]
     return servers;
 }
 

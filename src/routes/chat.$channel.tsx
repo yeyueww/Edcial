@@ -68,10 +68,14 @@ function RouteComponent() {
         }
     }, [account_stat])
 
-    useEffect(() => {
+    const reload_page = () => {
         QueryPost(selectedFilter, endpoint.current).then((resp) => {
             setPosts(resp);
         })
+    }
+
+    useEffect(() => {
+        reload_page()
     }, [selectedFilter])
 
 
@@ -100,7 +104,7 @@ function RouteComponent() {
                     )}
                 </div>
                 <Activity mode={account_stat ? "visible" : "hidden"}>
-                    <CreatePost endpoint={endpoint.current} key={0} />
+                    <CreatePost endpoint={endpoint.current} key={0} reload_cb={reload_page} />
                 </Activity>
 
                 <Activity mode={account_stat ? "hidden" : "visible"}>

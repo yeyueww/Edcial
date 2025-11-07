@@ -1,5 +1,6 @@
 import axios from "axios";
 import * as z from "zod/mini"
+import { posts_list } from "./fake";
 
 
 export type Filter = {
@@ -46,6 +47,12 @@ export async function QueryPost(filter: string, endpoint: string, cursor?: Date)
             break;
         default:
             break;
+    }
+    if (endpoint == "EDICLOUD") {
+        return posts_list.map((e, i) => {
+            let resp: query_response = { text: e, tags: [], user_pid: "11", user_name: "test", post_id: i, heart: 0, post_at: Date() }
+            return resp
+        })
     }
     let query: query_body = { limit: query_limit, time_before: unbounded_cursor };
     let result: query_response[] = [];
